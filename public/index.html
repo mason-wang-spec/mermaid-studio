@@ -27,7 +27,7 @@
     #preview svg{max-width:100%;height:auto;overflow:visible}
     @media(max-width:768px){.sidebar{position:absolute;top:58px;bottom:0;left:0;z-index:25;width:280px}}
   </style>
-  <link rel="stylesheet" href="style.css?v=20260615">
+  <link rel="stylesheet" href="style.css?v=20260615b">
   <!-- CodeMirror (local) -->
   <link rel="stylesheet" href="vendor/codemirror.min.css" />
   <link rel="stylesheet" href="vendor/material-darker.min.css" />
@@ -116,6 +116,10 @@
           <span id="draft-indicator" class="draft-indicator" style="display:none">Draft</span>
         </div>
         <div class="editor-toolbar-right">
+          <button class="btn btn-accent btn-ai" onclick="showAiModal()" title="Generate with AI (Ctrl+G)">
+            <svg aria-hidden="true" class="icn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9z"/><path d="M18.5 13.3l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/></svg>
+            AI
+          </button>
           <div class="tool-group">
             <button class="tbtn" onclick="undo()" title="Undo (Ctrl+Z)" aria-label="Undo">
               <svg aria-hidden="true" class="icn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-2"/></svg>
@@ -169,7 +173,8 @@
                   <svg aria-hidden="true" class="icn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="4" width="7" height="5" rx="1"/><rect x="8.5" y="15" width="7" height="5" rx="1"/><path d="M6.5 9v3a2 2 0 0 0 2 2h3.5M17.5 9v3a2 2 0 0 1-2 2H12"/></svg>
                 </div>
                 <h3>Start creating</h3>
-                <p>Write Mermaid code in the editor or pick a template to begin</p>
+                <p>Write Mermaid code, pick a template, or let AI draw it for you</p>
+                <button class="btn btn-accent empty-ai-cta" onclick="showAiModal()"><svg aria-hidden="true" class="icn icn-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9z"/></svg>用 AI 生成</button>
               </div>
             </div>
           </div>
@@ -183,6 +188,33 @@
           <textarea id="code-editor" placeholder="Enter Mermaid diagram code here...&#10;&#10;Example:&#10;flowchart TD&#10;    A[Start] --> B[End]" spellcheck="false"></textarea>
           <div class="error-display" id="error-display" style="display:none"></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Generate Modal -->
+  <div class="modal-overlay" id="ai-modal" style="display:none" role="dialog" aria-modal="true" aria-label="Generate diagram with AI" onclick="if(event.target===this)closeModal('ai-modal')">
+    <div class="modal">
+      <h2><svg aria-hidden="true" class="icn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9z"/><path d="M18.5 13.3l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/></svg>AI 生成图表</h2>
+      <p>用一句话描述你想要的图，MiniMax M3 会帮你画成 Mermaid 图表。</p>
+      <textarea id="ai-prompt" class="ai-prompt" rows="3" placeholder="例如：用户注册并登录的流程图 / 订单状态机 / 微服务系统架构图 / 项目排期甘特图"></textarea>
+      <div class="ai-examples">
+        <button type="button" class="ai-chip" onclick="setAiPrompt('用户注册并登录的流程图')">用户登录流程</button>
+        <button type="button" class="ai-chip" onclick="setAiPrompt('电商下单到发货的时序图')">下单时序图</button>
+        <button type="button" class="ai-chip" onclick="setAiPrompt('订单状态机：待支付、已支付、已发货、已完成、已取消')">订单状态机</button>
+        <button type="button" class="ai-chip" onclick="setAiPrompt('博客系统的数据库 ER 图')">数据库 ER 图</button>
+        <button type="button" class="ai-chip" onclick="setAiPrompt('一个微服务系统的架构图')">系统架构图</button>
+      </div>
+      <label class="ai-option" id="ai-use-current-wrap" style="display:none">
+        <input type="checkbox" id="ai-use-current" /> 基于当前图表修改
+      </label>
+      <div id="ai-error" class="auth-error"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('ai-modal')">取消</button>
+        <button class="btn btn-primary" id="ai-generate-btn" onclick="generateWithAI()">
+          <svg aria-hidden="true" class="icn icn-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9z"/></svg>
+          <span id="ai-generate-label">生成</span>
+        </button>
       </div>
     </div>
   </div>
@@ -239,6 +271,7 @@
       <div class="shortcuts-list">
         <div class="shortcut-item"><span>Save</span><kbd>Ctrl/Cmd + S</kbd></div>
         <div class="shortcut-item"><span>New diagram</span><kbd>Ctrl/Cmd + N</kbd></div>
+        <div class="shortcut-item"><span>AI generate</span><kbd>Ctrl/Cmd + G</kbd></div>
         <div class="shortcut-item"><span>Export SVG</span><kbd>Ctrl/Cmd + E</kbd></div>
         <div class="shortcut-item"><span>Toggle sidebar</span><kbd>Ctrl/Cmd + /</kbd></div>
         <div class="shortcut-item"><span>Toggle dark mode</span><kbd>Ctrl/Cmd + D</kbd></div>
@@ -346,7 +379,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=20260615"></script>
+  <script src="app.js?v=20260615b"></script>
   <script>
   // --- Pan & Zoom for preview ---
   (function() {

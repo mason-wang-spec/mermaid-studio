@@ -1190,7 +1190,8 @@ async function renderPreview() {
       <div class="empty-state">
         <div class="empty-state-icon"><svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="4" width="7" height="5" rx="1"/><rect x="8.5" y="15" width="7" height="5" rx="1"/><path d="M6.5 9v3a2 2 0 0 0 2 2h3.5M17.5 9v3a2 2 0 0 1-2 2H12"/></svg></div>
         <h3>Start creating</h3>
-        <p>Write Mermaid code in the editor or pick a template to begin</p>
+        <p>Write Mermaid code, pick a template, or let AI draw it for you</p>
+        <button class="btn btn-accent empty-ai-cta" onclick="showAiModal()"><svg aria-hidden="true" class="icn icn-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9z"/></svg>用 AI 生成</button>
       </div>`;
     errorEl.style.display = 'none';
     return;
@@ -1593,6 +1594,23 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
+  // Ctrl/Cmd+Enter inside the AI modal submits the prompt
+  if (mod && e.key === 'Enter') {
+    const aiModal = document.getElementById('ai-modal');
+    if (aiModal && aiModal.style.display === 'flex') {
+      e.preventDefault();
+      generateWithAI();
+      return;
+    }
+  }
+
+  // Ctrl/Cmd+G to open AI generation
+  if (mod && (e.key === 'g' || e.key === 'G')) {
+    e.preventDefault();
+    showAiModal();
+    return;
+  }
+
   // ? to show shortcuts (only when not in input)
   if (e.key === '?' && !isInput && !e.target.closest('.CodeMirror')) {
     document.getElementById('shortcuts-modal').style.display = 'flex';
@@ -1653,6 +1671,64 @@ function timeAgo(date) {
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
   return `${days}d ago`;
+}
+
+// --- AI diagram generation (MiniMax M3) ---
+function showAiModal() {
+  const modal = document.getElementById('ai-modal');
+  if (!modal) return;
+  const err = document.getElementById('ai-error');
+  if (err) err.textContent = '';
+  const code = cmEditor ? cmEditor.getValue().trim() : (document.getElementById('code-editor').value || '').trim();
+  const wrap = document.getElementById('ai-use-current-wrap');
+  const chk = document.getElementById('ai-use-current');
+  if (wrap) wrap.style.display = code ? 'inline-flex' : 'none';
+  if (chk) chk.checked = false;
+  modal.style.display = 'flex';
+  setTimeout(() => { const t = document.getElementById('ai-prompt'); if (t) t.focus(); }, 80);
+}
+
+function setAiPrompt(text) {
+  const el = document.getElementById('ai-prompt');
+  if (el) { el.value = text; el.focus(); }
+}
+
+async function generateWithAI() {
+  const promptEl = document.getElementById('ai-prompt');
+  const btn = document.getElementById('ai-generate-btn');
+  const label = document.getElementById('ai-generate-label');
+  const errEl = document.getElementById('ai-error');
+  const prompt = (promptEl && promptEl.value || '').trim();
+  if (errEl) errEl.textContent = '';
+  if (!prompt) { if (errEl) errEl.textContent = '请先描述你想要的图表。'; if (promptEl) promptEl.focus(); return; }
+
+  const useCur = document.getElementById('ai-use-current');
+  const basedOnCurrent = !!(useCur && useCur.checked);
+  const currentCode = basedOnCurrent
+    ? (cmEditor ? cmEditor.getValue() : document.getElementById('code-editor').value)
+    : '';
+
+  if (btn) { btn.disabled = true; btn.classList.add('generating'); }
+  if (label) label.textContent = '生成中…';
+  try {
+    const res = await api('/ai/generate', { method: 'POST', body: { prompt, currentCode } });
+    if (!res || res.error) { if (errEl) errEl.textContent = (res && res.error) || '生成失败，请重试。'; return; }
+    const code = (res.code || '').trim();
+    if (!code) { if (errEl) errEl.textContent = 'AI 没有返回图表，请换种描述。'; return; }
+
+    if (!basedOnCurrent) { currentDiagramId = null; location.hash = ''; }
+    if (cmEditor) cmEditor.setValue(code); else document.getElementById('code-editor').value = code;
+    undoStack = [code]; redoStack = [];
+    renderPreview();
+    saveDraft();
+    closeModal('ai-modal');
+    toast('AI 已生成图表');
+  } catch (e) {
+    if (errEl) errEl.textContent = '生成失败：' + (e.message || '网络错误');
+  } finally {
+    if (btn) { btn.disabled = false; btn.classList.remove('generating'); }
+    if (label) label.textContent = '生成';
+  }
 }
 
 // --- Modal accessibility: focus trap + restore (a11y) ---

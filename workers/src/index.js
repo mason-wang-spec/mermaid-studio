@@ -10,6 +10,7 @@ import {
 import { getTemplates } from './templates.js';
 import * as users from './users.js';
 import { handleMcpRequest } from './mcp.js';
+import { generateDiagram } from './ai.js';
 import { WebSocketDO } from './websocket.js';
 
 export { WebSocketDO };
@@ -260,6 +261,18 @@ const MAX_CODE_LENGTH = 100000;
 
 app.get('/api/workspace', (c) => {
   return c.json({ workspace: c.get('workspace') });
+});
+
+// AI diagram generation (MiniMax M3). Auth-protected by the /api/* middleware.
+app.post('/api/ai/generate', async (c) => {
+  try {
+    const { prompt, currentCode, type } = await c.req.json();
+    const result = await generateDiagram(c.env, { prompt, currentCode, type });
+    if (result.error) return c.json({ error: result.error }, 400);
+    return c.json(result);
+  } catch (e) {
+    return c.json({ error: e.message || 'AI request failed' }, 500);
+  }
 });
 
 app.post('/api/diagrams', async (c) => {

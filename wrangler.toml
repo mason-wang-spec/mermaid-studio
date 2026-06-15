@@ -11,6 +11,9 @@ not_found_handling = "none"
 [vars]
 BASE_URL = ""  # Leave empty — auto-detected from request URL
 # TURNSTILE_SITE_KEY = ""  # Optional: your Cloudflare Turnstile site key
+MINIMAX_BASE_URL = "https://api.minimaxi.com/v1"  # MiniMax OpenAI-compatible endpoint (China region)
+MINIMAX_MODEL = "minimax-m3"                     # AI model for diagram generation
+# MINIMAX_API_KEY is a secret — set via: wrangler secret put MINIMAX_API_KEY (and .dev.vars for local dev)
 
 [[d1_databases]]
 binding = "DB"
