@@ -1963,6 +1963,7 @@ function setupNodeDrag() {
     n.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
       ev.stopPropagation();
+      ev.preventDefault();   // stop native text-selection / image-drag from hijacking the drag
       const parentCTM = n.parentNode.getScreenCTM(); if (!parentCTM) return;
       const inv = parentCTM.inverse();
       const toSpace = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const p = pt.matrixTransform(inv); return { x: p.x, y: p.y }; };

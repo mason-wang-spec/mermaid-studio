@@ -82,23 +82,52 @@ export async function generateDiagram(env, { prompt, currentCode, selectedNode, 
   try {
     resp = await fetch(`${base}/chat/completions`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages, max_tokens: 4000, temperature: 0.2, stream: false }),
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      // Stream so the connection stays active during M3's reasoning — avoids
+      // idle-timeout truncation on long / complex generations.
+      body: JSON.stringify({ model, messages, max_tokens: 4000, temperature: 0.2, stream: true }),
     });
   } catch (e) {
     return { error: 'Could not reach the AI service. Please try again.' };
   }
 
-  let data = null;
-  try { data = await resp.json(); } catch (_) { /* ignore */ }
-
   if (!resp.ok) {
-    const msg = data?.error?.message || data?.base_resp?.status_msg || `AI service error (${resp.status}).`;
+    let msg = `AI service error (${resp.status}).`;
+    try { const j = await resp.json(); msg = j?.error?.message || j?.base_resp?.status_msg || msg; } catch (_) {}
     return { error: msg };
   }
 
-  const raw = data?.choices?.[0]?.message?.content || '';
-  const code = cleanMermaid(raw);
+  // Accumulate the SSE stream (OpenAI-compatible delta chunks).
+  let content = '';
+  try {
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf('\n')) !== -1) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        try {
+          const j = JSON.parse(payload);
+          const choice = j?.choices?.[0];
+          const delta = choice?.delta?.content;
+          if (typeof delta === 'string') content += delta;
+          else if (typeof choice?.message?.content === 'string') content += choice.message.content;
+        } catch (_) { /* ignore keep-alive / partial lines */ }
+      }
+    }
+  } catch (e) {
+    return { error: 'AI 响应中断，请重试（内容可能过长）。' };
+  }
+
+  const code = cleanMermaid(content);
   if (!code) return { error: 'The AI did not return a diagram. Try rephrasing your description.' };
   return { code };
 }
