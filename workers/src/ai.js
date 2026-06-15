@@ -15,22 +15,31 @@ Output rules (STRICT):
 - For a brand-new request, pick the most suitable diagram type.
   Supported: flowchart (TD/LR), sequenceDiagram, classDiagram, stateDiagram-v2, erDiagram, gantt, pie, mindmap, journey, gitGraph.
 - Reply in the user's language (keep Chinese as Chinese). Keep labels concise.
-- Use only standard, render-safe Mermaid syntax. Do not invent directives. Avoid characters that break parsing in labels.`;
+
+Syntax-safety (CRITICAL — output must render without errors):
+- Use simple ASCII node ids (A, B, step1, login). Put Chinese / spaces / punctuation ONLY inside labels, never in ids.
+- If a label contains spaces, punctuation, brackets, quotes, %, #, or any non-alphanumeric character, wrap the label text in double quotes, e.g. A["处理 (订单)"], B{"是否登录?"}. Never put raw ()[]{}|;: inside an unquoted label.
+- One statement per line. Define each node/edge on its own line. Do not use HTML in labels.
+- Do NOT invent directives or non-standard syntax. Prefer constructs you are certain render in Mermaid 11.`;
+
+const MERMAID_KEYWORDS = '(?:flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie|mindmap|journey|gitGraph|timeline|quadrantChart|requirementDiagram|C4Context)';
 
 // MiniMax-M3 is a reasoning model: it prepends a <think>...</think> block.
-// Strip reasoning, markdown fences, and stray labels so we keep clean Mermaid.
+// Strip reasoning, markdown fences, and stray prose so we keep clean Mermaid.
 export function cleanMermaid(text) {
   let s = String(text || '');
   // Remove complete reasoning blocks.
   s = s.replace(/<think>[\s\S]*?<\/think>/gi, '');
-  // If a stray closing tag remains (opening cut off), keep what follows the last one.
-  const ti = s.lastIndexOf('</think>');
-  if (ti !== -1) s = s.slice(ti + '</think>'.length);
+  // A leftover think tag means the reasoning was truncated (hit the token cap):
+  // there is no usable diagram, so signal failure instead of returning garbage.
+  if (/<\/?think>/i.test(s)) return '';
   s = s.trim();
   // Prefer the contents of a fenced block if present, else strip stray fences.
   const fence = s.match(/```(?:mermaid)?\s*([\s\S]*?)```/i);
   if (fence) s = fence[1];
   else s = s.replace(/```/g, '');
+  // Drop any leading prose before the first Mermaid keyword.
+  s = s.replace(new RegExp('^[\\s\\S]*?(?=' + MERMAID_KEYWORDS + '\\b)'), '');
   return s.trim();
 }
 
@@ -74,7 +83,7 @@ export async function generateDiagram(env, { prompt, currentCode, selectedNode, 
     resp = await fetch(`${base}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages, max_tokens: 3000, temperature: 0.2, stream: false }),
+      body: JSON.stringify({ model, messages, max_tokens: 4000, temperature: 0.2, stream: false }),
     });
   } catch (e) {
     return { error: 'Could not reach the AI service. Please try again.' };

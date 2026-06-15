@@ -1220,6 +1220,7 @@ async function loadDiagram(id) {
     return;
   }
   currentDiagramId = diagram.id;
+  msNodeOverrides = {};
   document.getElementById('diagram-name').value = diagram.name;
   if (cmEditor) cmEditor.setValue(diagram.code);
   else document.getElementById('code-editor').value = diagram.code;
@@ -1407,6 +1408,7 @@ function useTemplate(key) {
   const t = templates[key];
   if (!t) return;
   currentDiagramId = null;
+  msNodeOverrides = {};
   document.getElementById('diagram-name').value = t.name;
   if (cmEditor) cmEditor.setValue(t.code);
   else document.getElementById('code-editor').value = t.code;
@@ -1775,6 +1777,18 @@ function aiSparkSvg() {
   return '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9z"/><path d="M18.5 13.3l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/></svg>';
 }
 
+// Validate Mermaid code with the real renderer before applying AI output.
+async function validateMermaid(code) {
+  if (!code || typeof mermaid === 'undefined' || !mermaid.parse) return { ok: !!code };
+  try {
+    const r = await mermaid.parse(code, { suppressErrors: true });
+    return { ok: r !== false };
+  } catch (e) {
+    const msg = (e && e.message) ? String(e.message).split('\n')[0].slice(0, 200) : 'syntax error';
+    return { ok: false, error: msg };
+  }
+}
+
 function switchSide(side) {
   document.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('active', t.dataset.side === side));
   const ai = document.getElementById('ai-pane');
@@ -1819,6 +1833,7 @@ function renderAiWelcome() {
 
 function newAiChat() {
   aiHistory = [];
+  msNodeOverrides = {};
   clearAiNode();
   renderAiWelcome();
   focusAi();
@@ -1862,11 +1877,123 @@ function attachNodeHandlers() {
     node.style.cursor = 'pointer';
     node.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (node.__justDragged) { node.__justDragged = false; return; }  // a drag, not a click
       const label = (node.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60);
       const id = node.id || label;
       selectAiNode({ id, label: label || id }, node);
     });
   });
+  if (typeof setupNodeDrag === 'function') setupNodeDrag();
+}
+
+// --- Free node dragging: reposition nodes + re-route their edges ---
+let msNodeOverrides = {};
+
+function nodeLogicalId(n) {
+  if (!n.id) return null;
+  const m = n.id.match(/flowchart-(.+?)-\d+$/) || n.id.match(/-([A-Za-z0-9_]+)-\d+$/);
+  return m ? m[1] : n.id;
+}
+function getTranslate(n) {
+  const m = (n.getAttribute('transform') || '').match(/translate\(\s*([-\d.]+)[ ,]+([-\d.]+)/);
+  return m ? { x: parseFloat(m[1]), y: parseFloat(m[2]) } : { x: 0, y: 0 };
+}
+function setTranslate(n, x, y) { n.setAttribute('transform', `translate(${x}, ${y})`); }
+function pathCoords(d) {
+  const out = []; const re = /(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/g; let m;
+  while ((m = re.exec(d || ''))) out.push({ x: parseFloat(m[1]), y: parseFloat(m[2]) });
+  return out;
+}
+function nearestId(centers, pt) {
+  let best = null, bd = Infinity;
+  for (const id in centers) { const c = centers[id]; const d = (c.x - pt.x) ** 2 + (c.y - pt.y) ** 2; if (d < bd) { bd = d; best = id; } }
+  return best;
+}
+function borderPoint(c, half, toward) {
+  const dx = toward.x - c.x, dy = toward.y - c.y;
+  if (!dx && !dy) return { x: c.x, y: c.y };
+  const sx = dx !== 0 ? half.w / Math.abs(dx) : Infinity;
+  const sy = dy !== 0 ? half.h / Math.abs(dy) : Infinity;
+  const s = Math.min(sx, sy, 1);
+  return { x: c.x + dx * s, y: c.y + dy * s };
+}
+
+function setupNodeDrag() {
+  const preview = document.getElementById('preview');
+  const svg = preview && preview.querySelector('svg');
+  if (!svg) return;
+  const nodeEls = [...svg.querySelectorAll('.node')];
+  if (!nodeEls.length) return;
+
+  const centers = {}, halves = {};
+  nodeEls.forEach(n => {
+    const id = nodeLogicalId(n); if (!id) return;
+    if (msNodeOverrides[id]) setTranslate(n, msNodeOverrides[id].x, msNodeOverrides[id].y);
+    centers[id] = getTranslate(n);
+    let bb; try { bb = n.getBBox(); } catch (e) { bb = { width: 60, height: 36 }; }
+    halves[id] = { w: bb.width / 2 + 2, h: bb.height / 2 + 2 };
+  });
+
+  const edges = [];
+  svg.querySelectorAll('.edgePaths path, path.flowchart-link, .edgePath path').forEach(e => {
+    if (!e.__msOrigD) e.__msOrigD = e.getAttribute('d');
+    const pts = pathCoords(e.__msOrigD); if (pts.length < 2) return;
+    const src = nearestId(centers, pts[0]);
+    const tgt = nearestId(centers, pts[pts.length - 1]);
+    if (src && tgt && src !== tgt) edges.push({ el: e, src, tgt });
+  });
+
+  function reroute(id) {
+    edges.forEach(ed => {
+      if (ed.src !== id && ed.tgt !== id) return;
+      const a = centers[ed.src], b = centers[ed.tgt];
+      if (!a || !b) return;
+      const p1 = borderPoint(a, halves[ed.src], b);
+      const p2 = borderPoint(b, halves[ed.tgt], a);
+      ed.el.setAttribute('d', `M${p1.x},${p1.y} L${p2.x},${p2.y}`);
+    });
+  }
+  // Re-apply routing for any node that already has a stored position.
+  Object.keys(msNodeOverrides).forEach(id => { if (centers[id]) reroute(id); });
+
+  nodeEls.forEach(n => {
+    const id = nodeLogicalId(n); if (!id || n.__msDrag) return;
+    n.__msDrag = true;
+    n.style.cursor = 'grab';
+    n.addEventListener('mousedown', (ev) => {
+      if (ev.button !== 0) return;
+      ev.stopPropagation();
+      const parentCTM = n.parentNode.getScreenCTM(); if (!parentCTM) return;
+      const inv = parentCTM.inverse();
+      const toSpace = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const p = pt.matrixTransform(inv); return { x: p.x, y: p.y }; };
+      const start = toSpace(ev.clientX, ev.clientY);
+      const base = getTranslate(n);
+      let moved = false;
+      n.style.cursor = 'grabbing';
+      const move = (e2) => {
+        const cur = toSpace(e2.clientX, e2.clientY);
+        const nx = base.x + (cur.x - start.x), ny = base.y + (cur.y - start.y);
+        if (Math.abs(cur.x - start.x) + Math.abs(cur.y - start.y) > 1.5) moved = true;
+        setTranslate(n, nx, ny);
+        centers[id] = { x: nx, y: ny };
+        reroute(id);
+      };
+      const up = () => {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        n.style.cursor = 'grab';
+        if (moved) { const c = getTranslate(n); msNodeOverrides[id] = { x: c.x, y: c.y }; n.__justDragged = true; }
+      };
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+    });
+  });
+}
+
+function resetNodeLayout() {
+  msNodeOverrides = {};
+  renderPreview();
+  toast('已重置节点位置');
 }
 
 function selectAiNode(node, el) {
@@ -1903,8 +2030,29 @@ async function sendAiMessage() {
     const res = await api('/ai/generate', { method: 'POST', body: { prompt, currentCode, selectedNode, history: aiHistory } });
     if (thinking) thinking.remove();
     if (!res || res.error) { appendAiMsg('assistant', (res && res.error) || '生成失败，请重试。', 'err'); return; }
-    const code = (res.code || '').trim();
+    let code = (res.code || '').trim();
     if (!code) { appendAiMsg('assistant', 'AI 没有返回图表，请换种描述。', 'err'); return; }
+
+    // Validate before applying — never replace a working diagram with broken code.
+    let check = await validateMermaid(code);
+    if (!check.ok) {
+      const fixing = appendAiMsg('assistant', '正在修复语法', 'thinking');
+      try {
+        const fix = await api('/ai/generate', { method: 'POST', body: {
+          prompt: '上面的 Mermaid 代码无法渲染，错误：' + (check.error || '语法错误') + '。请修正后只返回完整、可直接渲染的 Mermaid 代码，不要解释。',
+          currentCode: code, history: aiHistory,
+        }});
+        if (fix && !fix.error && fix.code) {
+          const c2 = fix.code.trim();
+          if (c2 && (await validateMermaid(c2)).ok) { code = c2; check = { ok: true }; }
+        }
+      } catch (_) {}
+      if (fixing) fixing.remove();
+    }
+    if (!check.ok) {
+      appendAiMsg('assistant', 'AI 生成的图存在语法问题，已保留当前图。请换个说法再试一次。', 'err');
+      return;
+    }
 
     if (!hadDiagram) { currentDiagramId = null; location.hash = ''; }
     if (cmEditor) cmEditor.setValue(code); else document.getElementById('code-editor').value = code;

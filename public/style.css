@@ -901,3 +901,8 @@ body {
 }
 .style-chip:hover { background:var(--bg-3); color:var(--text-0); }
 .style-chip.active { background:var(--accent-soft); border-color:var(--accent); color:var(--accent-text); font-weight:600; }
+
+/* node drag affordance + style hint */
+.style-hint { font-size:11px; color:var(--text-2); margin-top:9px; line-height:1.45; }
+.preview-container svg .node { cursor:grab; }
+.preview-container svg .node:active { cursor:grabbing; }
