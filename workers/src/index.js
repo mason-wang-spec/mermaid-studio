@@ -266,8 +266,8 @@ app.get('/api/workspace', (c) => {
 // AI diagram generation (MiniMax M3). Auth-protected by the /api/* middleware.
 app.post('/api/ai/generate', async (c) => {
   try {
-    const { prompt, currentCode, type } = await c.req.json();
-    const result = await generateDiagram(c.env, { prompt, currentCode, type });
+    const { prompt, currentCode, selectedNode, history, type } = await c.req.json();
+    const result = await generateDiagram(c.env, { prompt, currentCode, selectedNode, history, type });
     if (result.error) return c.json({ error: result.error }, 400);
     return c.json(result);
   } catch (e) {

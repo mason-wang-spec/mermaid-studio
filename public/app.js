@@ -649,63 +649,165 @@ const typeNames = {
 let darkMode = localStorage.getItem('ms_dark_mode') === 'true' ||
   (!localStorage.getItem('ms_dark_mode') && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
+// --- Diagram style presets (look + theme) ---
+const DIAGRAM_PRESETS = {
+  studio:  { label: '默认', look: 'classic' },
+  minimal: { label: '简约', look: 'classic' },
+  vivid:   { label: '多彩', look: 'classic' },
+  sketch:  { label: '手绘', look: 'handDrawn' },
+};
+
+let diagramStyle = (() => {
+  try { return Object.assign({ preset: 'studio', curve: 'basis' }, JSON.parse(localStorage.getItem('ms_diagram_style') || '{}')); }
+  catch (e) { return { preset: 'studio', curve: 'basis' }; }
+})();
+
+function persistDiagramStyle() {
+  try { localStorage.setItem('ms_diagram_style', JSON.stringify(diagramStyle)); } catch (e) {}
+}
+
+function presetVars(preset, dark) {
+  const base = {
+    fontFamily: '"Space Grotesk", Inter, -apple-system, sans-serif',
+    fontSize: '14px',
+    background: 'transparent',
+    edgeLabelBackground: dark ? '#0b0e13' : '#f6f8fa',
+  };
+  const sets = {
+    studio: dark ? {
+      primaryColor:'#1a2130', primaryBorderColor:'#3b4757', primaryTextColor:'#e8ecf3',
+      secondaryColor:'#172033', secondaryBorderColor:'#3b4757', secondaryTextColor:'#e8ecf3',
+      tertiaryColor:'#221c33', tertiaryBorderColor:'#473f5c', tertiaryTextColor:'#e8ecf3',
+      lineColor:'#6b7686', titleColor:'#e8ecf3',
+      noteBkgColor:'#1d2433', noteBorderColor:'#3b4757', noteTextColor:'#aab4c2',
+      clusterBkg:'rgba(255,255,255,.03)', clusterBorder:'#343d4c',
+    } : {
+      primaryColor:'#ffffff', primaryBorderColor:'#cbd5e1', primaryTextColor:'#0d0f14',
+      secondaryColor:'#f1f5f9', secondaryBorderColor:'#cbd5e1', secondaryTextColor:'#0d0f14',
+      tertiaryColor:'#f8fafc', tertiaryBorderColor:'#cbd5e1', tertiaryTextColor:'#0d0f14',
+      lineColor:'#94a3b8', titleColor:'#0d0f14',
+      noteBkgColor:'#fffbeb', noteBorderColor:'#fde68a', noteTextColor:'#713f12',
+      clusterBkg:'rgba(15,23,42,.025)', clusterBorder:'#e2e8f0',
+    },
+    minimal: dark ? {
+      primaryColor:'#0f1217', primaryBorderColor:'#566275', primaryTextColor:'#e8ecf3',
+      secondaryColor:'#0f1217', secondaryBorderColor:'#566275', secondaryTextColor:'#e8ecf3',
+      tertiaryColor:'#0f1217', tertiaryBorderColor:'#566275', tertiaryTextColor:'#e8ecf3',
+      lineColor:'#6b7686', titleColor:'#e8ecf3',
+      noteBkgColor:'#0f1217', noteBorderColor:'#566275', noteTextColor:'#aab4c2',
+      clusterBkg:'transparent', clusterBorder:'#3a4658',
+    } : {
+      primaryColor:'#ffffff', primaryBorderColor:'#9aa4b2', primaryTextColor:'#111827',
+      secondaryColor:'#ffffff', secondaryBorderColor:'#9aa4b2', secondaryTextColor:'#111827',
+      tertiaryColor:'#ffffff', tertiaryBorderColor:'#9aa4b2', tertiaryTextColor:'#111827',
+      lineColor:'#6b7280', titleColor:'#111827',
+      noteBkgColor:'#ffffff', noteBorderColor:'#9aa4b2', noteTextColor:'#374151',
+      clusterBkg:'transparent', clusterBorder:'#d1d5db',
+    },
+    vivid: dark ? {
+      primaryColor:'#1e3a5f', primaryBorderColor:'#60a5fa', primaryTextColor:'#dbeafe',
+      secondaryColor:'#14432a', secondaryBorderColor:'#4ade80', secondaryTextColor:'#dcfce7',
+      tertiaryColor:'#3a3416', tertiaryBorderColor:'#facc15', tertiaryTextColor:'#fef9c3',
+      lineColor:'#7d8aa0', titleColor:'#e8ecf3',
+      noteBkgColor:'#3a2a16', noteBorderColor:'#f59e0b', noteTextColor:'#fde68a',
+      clusterBkg:'rgba(255,255,255,.03)', clusterBorder:'#3b4757',
+    } : {
+      primaryColor:'#dbeafe', primaryBorderColor:'#3b82f6', primaryTextColor:'#1e3a8a',
+      secondaryColor:'#dcfce7', secondaryBorderColor:'#22c55e', secondaryTextColor:'#14532d',
+      tertiaryColor:'#fef9c3', tertiaryBorderColor:'#eab308', tertiaryTextColor:'#713f12',
+      lineColor:'#94a3b8', titleColor:'#0d0f14',
+      noteBkgColor:'#fef3c7', noteBorderColor:'#f59e0b', noteTextColor:'#713f12',
+      clusterBkg:'rgba(59,130,246,.05)', clusterBorder:'#bfdbfe',
+    },
+    sketch: dark ? {
+      primaryColor:'#1c1917', primaryBorderColor:'#a8a29e', primaryTextColor:'#f5f5f4',
+      secondaryColor:'#1c1917', secondaryBorderColor:'#a8a29e', secondaryTextColor:'#f5f5f4',
+      tertiaryColor:'#231f1d', tertiaryBorderColor:'#a8a29e', tertiaryTextColor:'#f5f5f4',
+      lineColor:'#a8a29e', titleColor:'#f5f5f4',
+      noteBkgColor:'#231f1d', noteBorderColor:'#a8a29e', noteTextColor:'#d6d3d1',
+      clusterBkg:'transparent', clusterBorder:'#57534e',
+    } : {
+      primaryColor:'#fffdf7', primaryBorderColor:'#57534e', primaryTextColor:'#292524',
+      secondaryColor:'#fffdf7', secondaryBorderColor:'#57534e', secondaryTextColor:'#292524',
+      tertiaryColor:'#faf7f0', tertiaryBorderColor:'#57534e', tertiaryTextColor:'#292524',
+      lineColor:'#78716c', titleColor:'#292524',
+      noteBkgColor:'#fef9c3', noteBorderColor:'#a8a29e', noteTextColor:'#57534e',
+      clusterBkg:'transparent', clusterBorder:'#d6d3d1',
+    },
+  };
+  return Object.assign(base, sets[preset] || sets.studio);
+}
+
+function buildMermaidConfig() {
+  const preset = DIAGRAM_PRESETS[diagramStyle.preset] ? diagramStyle.preset : 'studio';
+  const look = DIAGRAM_PRESETS[preset].look || 'classic';
+  return {
+    startOnLoad: false,
+    theme: 'base',
+    look,
+    securityLevel: 'loose',
+    flowchart: { useMaxWidth: true, htmlLabels: true, curve: diagramStyle.curve || 'basis', padding: 18, nodeSpacing: 50, rankSpacing: 58 },
+    sequence: { useMaxWidth: true },
+    themeVariables: Object.assign({ darkMode }, presetVars(preset, darkMode)),
+  };
+}
+
+function applyMermaidConfig() {
+  mermaid.initialize(buildMermaidConfig());
+}
+
 function applyTheme() {
   document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
   // theme-btn icon (sun/moon) is swapped purely via CSS on [data-theme]
+  applyMermaidConfig();
+}
 
-  // Update mermaid theme
-  mermaid.initialize({
-    startOnLoad: false,
-    theme: 'base',
-    securityLevel: 'loose',
-    flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis', padding: 16 },
-    sequence: { useMaxWidth: true },
-    themeVariables: darkMode ? {
-      darkMode: true,
-      background: '#07080b',
-      fontFamily: 'Inter, "Space Grotesk", -apple-system, sans-serif',
-      fontSize: '14px',
-      primaryColor: '#161b24',
-      primaryTextColor: '#e8ecf3',
-      primaryBorderColor: '#c7f23f',
-      lineColor: '#5b6573',
-      secondaryColor: '#13202a',
-      secondaryTextColor: '#e8ecf3',
-      secondaryBorderColor: '#49cfe6',
-      tertiaryColor: '#241f12',
-      tertiaryTextColor: '#e8ecf3',
-      tertiaryBorderColor: '#ffbb3d',
-      noteBkgColor: '#141922',
-      noteTextColor: '#9aa4b4',
-      noteBorderColor: '#343d4c',
-      edgeLabelBackground: '#07080b',
-      clusterBkg: '#0f1217',
-      clusterBorder: '#343d4c',
-      titleColor: '#e8ecf3',
-    } : {
-      darkMode: false,
-      background: '#f6f8fa',
-      fontFamily: 'Inter, "Space Grotesk", -apple-system, sans-serif',
-      fontSize: '14px',
-      primaryColor: '#eef2f6',
-      primaryTextColor: '#0d0f14',
-      primaryBorderColor: '#7ba30f',
-      lineColor: '#8b93a1',
-      secondaryColor: '#e7f6fb',
-      secondaryTextColor: '#0d0f14',
-      secondaryBorderColor: '#0f8aa8',
-      tertiaryColor: '#fdf3e0',
-      tertiaryTextColor: '#0d0f14',
-      tertiaryBorderColor: '#c97f00',
-      noteBkgColor: '#f3f5f8',
-      noteTextColor: '#474e59',
-      noteBorderColor: '#d6dbe2',
-      edgeLabelBackground: '#f6f8fa',
-      clusterBkg: '#ffffff',
-      clusterBorder: '#d6dbe2',
-      titleColor: '#0d0f14',
-    }
-  });
+// --- Diagram style controls ---
+function setDiagramPreset(key) {
+  if (!DIAGRAM_PRESETS[key]) return;
+  diagramStyle.preset = key;
+  persistDiagramStyle();
+  applyMermaidConfig();
+  renderPreview();
+  updateStyleUI();
+}
+
+function setCurve(key) {
+  diagramStyle.curve = key;
+  persistDiagramStyle();
+  applyMermaidConfig();
+  renderPreview();
+  updateStyleUI();
+}
+
+function setDirection(dir) {
+  const code = cmEditor ? cmEditor.getValue() : (document.getElementById('code-editor').value || '');
+  const next = code.replace(/^(\s*(?:flowchart|graph)\s+)(TB|TD|BT|RL|LR)\b/m, (m, p1) => p1 + dir);
+  if (next === code) { toast('当前图表类型不支持方向调整'); return; }
+  if (cmEditor) cmEditor.setValue(next); else document.getElementById('code-editor').value = next;
+  renderPreview();
+  saveDraft();
+}
+
+function updateStyleUI() {
+  document.querySelectorAll('#style-menu [data-preset]').forEach(b => b.classList.toggle('active', b.dataset.preset === diagramStyle.preset));
+  document.querySelectorAll('#style-menu [data-curve]').forEach(b => b.classList.toggle('active', b.dataset.curve === (diagramStyle.curve || 'basis')));
+}
+
+function toggleStyleMenu(e) {
+  if (e) e.stopPropagation();
+  const menu = document.getElementById('style-menu');
+  if (!menu) return;
+  const open = menu.style.display === 'block';
+  menu.style.display = open ? 'none' : 'block';
+  if (!open) {
+    updateStyleUI();
+    setTimeout(() => {
+      document.addEventListener('click', function closer(ev) {
+        if (!menu.contains(ev.target)) { menu.style.display = 'none'; document.removeEventListener('click', closer); }
+      });
+    }, 0);
+  }
 }
 
 function toggleTheme() {
@@ -1191,7 +1293,7 @@ async function renderPreview() {
         <div class="empty-state-icon"><svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="4" width="7" height="5" rx="1"/><rect x="8.5" y="15" width="7" height="5" rx="1"/><path d="M6.5 9v3a2 2 0 0 0 2 2h3.5M17.5 9v3a2 2 0 0 1-2 2H12"/></svg></div>
         <h3>Start creating</h3>
         <p>Write Mermaid code, pick a template, or let AI draw it for you</p>
-        <button class="btn btn-accent empty-ai-cta" onclick="showAiModal()"><svg aria-hidden="true" class="icn icn-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9z"/></svg>用 AI 生成</button>
+        <button class="btn btn-accent empty-ai-cta" onclick="focusAi()"><svg aria-hidden="true" class="icn icn-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9z"/></svg>用 AI 生成</button>
       </div>`;
     errorEl.style.display = 'none';
     return;
@@ -1209,6 +1311,7 @@ async function renderPreview() {
     if (currentRenderId !== latestRenderId) return;
     preview.innerHTML = svg;
     errorEl.style.display = 'none';
+    if (typeof attachNodeHandlers === 'function') attachNodeHandlers();
     const ms = (performance.now() - start).toFixed(0);
     timeEl.textContent = `${ms}ms`;
   } catch (e) {
@@ -1500,12 +1603,12 @@ function setupEditor() {
 
   // If CodeMirror is active, the textarea is hidden
   if (cmEditor) {
-    countEl.textContent = `${cmEditor.getValue().length} chars`;
+    if (countEl) countEl.textContent = `${cmEditor.getValue().length} chars`;
     return;
   }
 
   editor.addEventListener('input', () => {
-    countEl.textContent = `${editor.value.length} chars`;
+    if (countEl) countEl.textContent = `${editor.value.length} chars`;
     captureUndo();
     clearTimeout(renderTimeout);
     renderTimeout = setTimeout(() => {
@@ -1594,20 +1697,10 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Ctrl/Cmd+Enter inside the AI modal submits the prompt
-  if (mod && e.key === 'Enter') {
-    const aiModal = document.getElementById('ai-modal');
-    if (aiModal && aiModal.style.display === 'flex') {
-      e.preventDefault();
-      generateWithAI();
-      return;
-    }
-  }
-
-  // Ctrl/Cmd+G to open AI generation
+  // Ctrl/Cmd+G to focus the AI assistant
   if (mod && (e.key === 'g' || e.key === 'G')) {
     e.preventDefault();
-    showAiModal();
+    focusAi();
     return;
   }
 
@@ -1673,63 +1766,176 @@ function timeAgo(date) {
   return `${days}d ago`;
 }
 
-// --- AI diagram generation (MiniMax M3) ---
-function showAiModal() {
-  const modal = document.getElementById('ai-modal');
-  if (!modal) return;
-  const err = document.getElementById('ai-error');
-  if (err) err.textContent = '';
-  const code = cmEditor ? cmEditor.getValue().trim() : (document.getElementById('code-editor').value || '').trim();
-  const wrap = document.getElementById('ai-use-current-wrap');
-  const chk = document.getElementById('ai-use-current');
-  if (wrap) wrap.style.display = code ? 'inline-flex' : 'none';
-  if (chk) chk.checked = false;
-  modal.style.display = 'flex';
-  setTimeout(() => { const t = document.getElementById('ai-prompt'); if (t) t.focus(); }, 80);
+// --- Interactive AI editor (MiniMax M3) ---
+let aiHistory = [];         // recent user instructions, for context
+let aiSelectedNode = null;  // { id, label } when a node is selected
+let aiBusy = false;
+
+function aiSparkSvg() {
+  return '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9z"/><path d="M18.5 13.3l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/></svg>';
 }
 
-function setAiPrompt(text) {
-  const el = document.getElementById('ai-prompt');
-  if (el) { el.value = text; el.focus(); }
+function switchSide(side) {
+  document.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('active', t.dataset.side === side));
+  const ai = document.getElementById('ai-pane');
+  const code = document.getElementById('code-view');
+  if (ai) ai.style.display = side === 'ai' ? 'flex' : 'none';
+  if (code) code.style.display = side === 'code' ? 'flex' : 'none';
+  if (side === 'code' && cmEditor) setTimeout(() => cmEditor.refresh(), 0);
 }
 
-async function generateWithAI() {
-  const promptEl = document.getElementById('ai-prompt');
-  const btn = document.getElementById('ai-generate-btn');
-  const label = document.getElementById('ai-generate-label');
-  const errEl = document.getElementById('ai-error');
-  const prompt = (promptEl && promptEl.value || '').trim();
-  if (errEl) errEl.textContent = '';
-  if (!prompt) { if (errEl) errEl.textContent = '请先描述你想要的图表。'; if (promptEl) promptEl.focus(); return; }
+function focusAi() {
+  switchSide('ai');
+  setTimeout(() => { const i = document.getElementById('ai-input'); if (i) i.focus(); }, 0);
+}
 
-  const useCur = document.getElementById('ai-use-current');
-  const basedOnCurrent = !!(useCur && useCur.checked);
-  const currentCode = basedOnCurrent
-    ? (cmEditor ? cmEditor.getValue() : document.getElementById('code-editor').value)
-    : '';
+function autoGrowAi(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 148) + 'px';
+}
 
-  if (btn) { btn.disabled = true; btn.classList.add('generating'); }
-  if (label) label.textContent = '生成中…';
+function aiExample(text) {
+  const i = document.getElementById('ai-input');
+  if (i) { i.value = text; autoGrowAi(i); i.focus(); }
+}
+
+function renderAiWelcome() {
+  const m = document.getElementById('ai-messages');
+  if (!m) return;
+  m.innerHTML = `
+    <div class="ai-welcome">
+      <div class="ai-welcome-icon">${aiSparkSvg()}</div>
+      <h4>用 AI 画图 &amp; 改图</h4>
+      <p>用一句话描述你想要的图表，AI 帮你画。生成后点击图中任意节点即可继续修改。</p>
+      <div class="ai-examples">
+        <button class="ai-chip" onclick="aiExample('用户注册并登录的流程图')">用户登录流程</button>
+        <button class="ai-chip" onclick="aiExample('电商下单到发货的时序图')">下单时序图</button>
+        <button class="ai-chip" onclick="aiExample('订单状态机：待支付、已支付、已发货、已完成')">订单状态机</button>
+        <button class="ai-chip" onclick="aiExample('博客系统的数据库 ER 图')">数据库 ER 图</button>
+      </div>
+    </div>`;
+}
+
+function newAiChat() {
+  aiHistory = [];
+  clearAiNode();
+  renderAiWelcome();
+  focusAi();
+}
+
+function clearAiNode() {
+  aiSelectedNode = null;
+  const chip = document.getElementById('ai-node-chip');
+  if (chip) chip.style.display = 'none';
+  document.querySelectorAll('#preview .ms-node-sel').forEach(n => n.classList.remove('ms-node-sel'));
+  const i = document.getElementById('ai-input');
+  if (i) i.placeholder = '描述要画的图，或点击节点修改…';
+}
+
+function appendAiMsg(role, text, extra) {
+  const m = document.getElementById('ai-messages');
+  if (!m) return null;
+  const welcome = m.querySelector('.ai-welcome');
+  if (welcome) welcome.remove();
+  const el = document.createElement('div');
+  el.className = 'ai-msg ' + role + (extra ? ' ' + extra : '');
+  if (extra === 'thinking') {
+    el.innerHTML = '<span>正在生成</span><span class="ai-dots"><i></i><i></i><i></i></span>';
+  } else {
+    el.textContent = text;
+  }
+  m.appendChild(el);
+  m.scrollTop = m.scrollHeight;
+  return el;
+}
+
+// Make rendered diagram nodes clickable for targeted AI edits.
+function attachNodeHandlers() {
+  const preview = document.getElementById('preview');
+  const svg = preview && preview.querySelector('svg');
+  if (!svg) return;
+  const nodes = svg.querySelectorAll('.node, .statediagram-state, .actor, .er.entityBox, .classGroup');
+  nodes.forEach(node => {
+    if (node.__msWired) return;
+    node.__msWired = true;
+    node.style.cursor = 'pointer';
+    node.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const label = (node.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+      const id = node.id || label;
+      selectAiNode({ id, label: label || id }, node);
+    });
+  });
+}
+
+function selectAiNode(node, el) {
+  aiSelectedNode = node;
+  document.querySelectorAll('#preview .ms-node-sel').forEach(n => n.classList.remove('ms-node-sel'));
+  if (el) el.classList.add('ms-node-sel');
+  const chip = document.getElementById('ai-node-chip');
+  const lbl = document.getElementById('ai-node-label');
+  if (lbl) lbl.textContent = node.label || node.id;
+  if (chip) chip.style.display = 'flex';
+  switchSide('ai');
+  const i = document.getElementById('ai-input');
+  if (i) { i.placeholder = `修改「${node.label || node.id}」：改文字 / 改形状 / 在后面加一步…`; i.focus(); }
+}
+
+async function sendAiMessage() {
+  if (aiBusy) return;
+  const input = document.getElementById('ai-input');
+  const sendBtn = document.getElementById('ai-send');
+  const prompt = (input && input.value || '').trim();
+  if (!prompt) { if (input) input.focus(); return; }
+
+  appendAiMsg('user', (aiSelectedNode ? `「${aiSelectedNode.label}」 ` : '') + prompt);
+  if (input) { input.value = ''; autoGrowAi(input); }
+  const thinking = appendAiMsg('assistant', '', 'thinking');
+
+  aiBusy = true;
+  if (sendBtn) { sendBtn.disabled = true; sendBtn.classList.add('busy'); }
+
+  const currentCode = cmEditor ? cmEditor.getValue() : (document.getElementById('code-editor').value || '');
+  const selectedNode = aiSelectedNode;
+  const hadDiagram = !!currentCode.trim();
   try {
-    const res = await api('/ai/generate', { method: 'POST', body: { prompt, currentCode } });
-    if (!res || res.error) { if (errEl) errEl.textContent = (res && res.error) || '生成失败，请重试。'; return; }
+    const res = await api('/ai/generate', { method: 'POST', body: { prompt, currentCode, selectedNode, history: aiHistory } });
+    if (thinking) thinking.remove();
+    if (!res || res.error) { appendAiMsg('assistant', (res && res.error) || '生成失败，请重试。', 'err'); return; }
     const code = (res.code || '').trim();
-    if (!code) { if (errEl) errEl.textContent = 'AI 没有返回图表，请换种描述。'; return; }
+    if (!code) { appendAiMsg('assistant', 'AI 没有返回图表，请换种描述。', 'err'); return; }
 
-    if (!basedOnCurrent) { currentDiagramId = null; location.hash = ''; }
+    if (!hadDiagram) { currentDiagramId = null; location.hash = ''; }
     if (cmEditor) cmEditor.setValue(code); else document.getElementById('code-editor').value = code;
     undoStack = [code]; redoStack = [];
     renderPreview();
     saveDraft();
-    closeModal('ai-modal');
-    toast('AI 已生成图表');
+    aiHistory.push(prompt);
+    if (aiHistory.length > 8) aiHistory = aiHistory.slice(-8);
+    appendAiMsg('assistant', hadDiagram ? '已更新图表' : '已生成图表', 'ok');
+    clearAiNode();
   } catch (e) {
-    if (errEl) errEl.textContent = '生成失败：' + (e.message || '网络错误');
+    if (thinking) thinking.remove();
+    appendAiMsg('assistant', '生成失败：' + (e.message || '网络错误'), 'err');
   } finally {
-    if (btn) { btn.disabled = false; btn.classList.remove('generating'); }
-    if (label) label.textContent = '生成';
+    aiBusy = false;
+    if (sendBtn) { sendBtn.disabled = false; sendBtn.classList.remove('busy'); }
   }
 }
+
+// Init AI pane: welcome + Enter-to-send
+(function () {
+  function init() {
+    renderAiWelcome();
+    const input = document.getElementById('ai-input');
+    if (input) input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendAiMessage(); }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
 
 // --- Modal accessibility: focus trap + restore (a11y) ---
 (function () {

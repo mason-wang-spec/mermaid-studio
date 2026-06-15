@@ -5,14 +5,17 @@ const DEFAULT_BASE = 'https://api.minimaxi.com/v1';
 const DEFAULT_MODEL = 'minimax-m3';
 const MAX_PROMPT_LENGTH = 4000;
 
-const SYSTEM_PROMPT = `You are an expert Mermaid.js diagram generator for the app "Mermaid Studio".
-Rules:
-- Output ONLY raw, valid Mermaid code. No markdown code fences, no commentary, no headings.
-- Pick the most suitable Mermaid diagram type from the request unless one is specified.
+const SYSTEM_PROMPT = `You are the AI assistant inside "Mermaid Studio", an interactive Mermaid.js diagram editor.
+You help users create and then iteratively refine diagrams through conversation.
+
+Output rules (STRICT):
+- Output ONLY the COMPLETE, valid Mermaid diagram code. No prose, no markdown code fences, no <think> tags, no notes about what changed.
+- When editing an existing diagram, return the FULL updated diagram and preserve every part the user did not ask to change. Keep existing node ids stable so the diagram stays diff-friendly.
+- If the user selected or referenced a specific node, change only that node (its text/shape/links) and leave everything else intact.
+- For a brand-new request, pick the most suitable diagram type.
   Supported: flowchart (TD/LR), sequenceDiagram, classDiagram, stateDiagram-v2, erDiagram, gantt, pie, mindmap, journey, gitGraph.
-- Keep node/edge labels concise. Reply in the user's language (keep Chinese as Chinese).
-- Use only standard, render-safe Mermaid syntax. Do not invent directives. Avoid characters that break parsing in labels.
-- If asked to modify an existing diagram, return the full updated diagram, not a diff.`;
+- Reply in the user's language (keep Chinese as Chinese). Keep labels concise.
+- Use only standard, render-safe Mermaid syntax. Do not invent directives. Avoid characters that break parsing in labels.`;
 
 // MiniMax-M3 is a reasoning model: it prepends a <think>...</think> block.
 // Strip reasoning, markdown fences, and stray labels so we keep clean Mermaid.
@@ -31,7 +34,7 @@ export function cleanMermaid(text) {
   return s.trim();
 }
 
-export async function generateDiagram(env, { prompt, currentCode, type } = {}) {
+export async function generateDiagram(env, { prompt, currentCode, selectedNode, history, type } = {}) {
   const apiKey = env.MINIMAX_API_KEY;
   if (!apiKey) return { error: 'AI is not configured. Set the MINIMAX_API_KEY secret.' };
   if (!prompt || !String(prompt).trim()) return { error: 'Please describe the diagram you want.' };
@@ -41,13 +44,30 @@ export async function generateDiagram(env, { prompt, currentCode, type } = {}) {
   const model = env.MINIMAX_MODEL || DEFAULT_MODEL;
 
   const messages = [{ role: 'system', content: SYSTEM_PROMPT }];
-  if (currentCode && String(currentCode).trim()) {
-    messages.push({ role: 'user', content: `Current diagram to modify:\n\n${String(currentCode).trim()}` });
-    messages.push({ role: 'assistant', content: 'Understood. I will return the full updated Mermaid diagram.' });
+
+  // Recent user instructions for intent continuity (kept short to save tokens).
+  if (Array.isArray(history) && history.length) {
+    const recent = history.slice(-6).map((h) => String(h || '').slice(0, 240)).filter(Boolean);
+    if (recent.length) {
+      messages.push({ role: 'user', content: 'Earlier instructions this session (context only):\n' + recent.map((r, i) => `${i + 1}. ${r}`).join('\n') });
+      messages.push({ role: 'assistant', content: 'Understood. I will keep the running diagram consistent.' });
+    }
   }
-  let userMsg = String(prompt).trim();
-  if (type) userMsg = `Preferred Mermaid diagram type: ${type}.\n${userMsg}`;
-  messages.push({ role: 'user', content: userMsg });
+
+  // Final contextual message: current diagram + selected node + instruction.
+  const parts = [];
+  if (currentCode && String(currentCode).trim()) {
+    parts.push('Current Mermaid diagram:\n```mermaid\n' + String(currentCode).trim() + '\n```');
+  }
+  if (selectedNode && (selectedNode.label || selectedNode.id)) {
+    const ref = selectedNode.label || selectedNode.id;
+    const idHint = (selectedNode.id && selectedNode.id !== selectedNode.label) ? ` (id: ${selectedNode.id})` : '';
+    parts.push(`The user selected this node: "${ref}"${idHint}. Apply the change to this node and keep the rest of the diagram unchanged.`);
+  }
+  if (type) parts.push(`Preferred Mermaid diagram type: ${type}.`);
+  parts.push('Instruction: ' + String(prompt).trim());
+  parts.push('Return the COMPLETE updated Mermaid diagram only — no fences, no commentary.');
+  messages.push({ role: 'user', content: parts.join('\n\n') });
 
   let resp;
   try {
