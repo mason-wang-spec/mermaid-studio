@@ -27,7 +27,7 @@
     #preview svg{max-width:100%;height:auto;overflow:visible}
     @media(max-width:768px){.sidebar{position:absolute;top:58px;bottom:0;left:0;z-index:25;width:280px}}
   </style>
-  <link rel="stylesheet" href="style.css?v=20260615e">
+  <link rel="stylesheet" href="style.css?v=20260615f">
   <!-- CodeMirror (local) -->
   <link rel="stylesheet" href="vendor/codemirror.min.css" />
   <link rel="stylesheet" href="vendor/material-darker.min.css" />
@@ -198,7 +198,7 @@
                   <div class="style-row">
                     <button class="style-chip" style="flex:1 1 100%" onclick="resetNodeLayout()">↺ 重置拖拽位置</button>
                   </div>
-                  <div class="style-hint">在预览中可直接拖拽节点摆放位置</div>
+                  <div class="style-hint">左键拖拽节点摆放位置 · 中键拖拽平移画布 · 滚轮缩放</div>
                 </div>
               </div>
             </div>
@@ -419,7 +419,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=20260615e"></script>
+  <script src="app.js?v=20260615f"></script>
   <script>
   // --- Pan & Zoom for preview ---
   (function() {
@@ -448,17 +448,17 @@
       applyTransform();
     }, { passive: false });
 
-    // Mouse drag to pan
+    // Middle mouse button drags to pan (left button is for node dragging).
     container.addEventListener('mousedown', (e) => {
-      if (e.target.closest('textarea, input, button')) return;
-      // Don't pan when starting on a draggable node — let node dragging take over.
-      if (e.target.closest('.node, .statediagram-state, .actor, .er.entityBox, .classGroup')) return;
+      if (e.button !== 1) return;
       isPanning = true;
       startX = e.clientX - panX;
       startY = e.clientY - panY;
       container.style.cursor = 'grabbing';
       e.preventDefault();
     });
+    // Suppress the browser's middle-click auto-scroll widget.
+    container.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
     window.addEventListener('mousemove', (e) => {
       if (!isPanning) return;
       panX = e.clientX - startX;
@@ -466,8 +466,9 @@
       applyTransform();
     });
     window.addEventListener('mouseup', () => {
+      if (!isPanning) return;
       isPanning = false;
-      container.style.cursor = 'grab';
+      container.style.cursor = 'default';
     });
 
     // Touch pinch zoom + drag
@@ -563,7 +564,7 @@
       };
     }
 
-    container.style.cursor = 'grab';
+    container.style.cursor = 'default';
     container.style.overflow = 'hidden';
   })();
   </script>
