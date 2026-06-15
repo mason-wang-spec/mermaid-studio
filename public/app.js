@@ -118,7 +118,13 @@ function showAuthModal() {
     modal.style.display = 'flex';
     modal.style.zIndex = '9999';
     modal.innerHTML = `
-      <div class="modal auth-modal-content">
+      <div class="modal auth-modal-content" role="dialog" aria-modal="true" aria-labelledby="auth-brand-title">
+        <div class="auth-brand">
+          <span class="logo-mark"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="8" height="6" rx="1.5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/><path d="M11 7h3a3 3 0 0 1 3 3v4"/></svg></span>
+          <div class="auth-brand-title" id="auth-brand-title">Mermaid Studio</div>
+          <div class="auth-brand-sub">diagrams · as · code</div>
+        </div>
+        <div class="auth-body">
         <div class="auth-tabs">
           <button class="auth-tab active" data-tab="login" onclick="switchAuthTab('login')">Login</button>
           <button class="auth-tab" data-tab="register" onclick="switchAuthTab('register')">Register</button>
@@ -146,7 +152,7 @@ function showAuthModal() {
             <label>Password</label>
             <input id="register-password" type="password" placeholder="At least 6 characters" autocomplete="new-password" />
             <div class="password-strength" id="password-strength" style="display:none">
-              <div class="strength-bar"><div class="strength-fill" id="strength-fill"></div></div>
+              <div class="strength-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Password strength"><div class="strength-fill" id="strength-fill"></div></div>
               <span class="strength-text" id="strength-text"></span>
             </div>
           </div>
@@ -157,6 +163,7 @@ function showAuthModal() {
           <div id="turnstile-container" class="auth-field"></div>
           <div id="register-error" class="auth-error"></div>
           <button class="btn btn-primary auth-submit" onclick="handleRegister()">Register</button>
+        </div>
         </div>
       </div>
     `;
@@ -249,6 +256,7 @@ function updatePasswordStrength(password) {
   const { score, label, color } = getPasswordStrength(password);
   fill.style.width = `${(score / 3) * 100}%`;
   fill.style.background = color;
+  if (fill.parentElement) fill.parentElement.setAttribute('aria-valuenow', Math.round((score / 3) * 100));
   text.textContent = label;
   text.style.color = color;
 }
@@ -432,6 +440,7 @@ function showChangePasswordModal() {
       const { score, label, color } = getPasswordStrength(pw);
       fill.style.width = `${(score / 3) * 100}%`;
       fill.style.background = color;
+      if (fill.parentElement) fill.parentElement.setAttribute('aria-valuenow', Math.round((score / 3) * 100));
       text.textContent = label;
       text.style.color = color;
     });
@@ -616,9 +625,19 @@ function copyToClipboard(text) {
   });
 }
 
+// Inline stroke-icon set (styled by .icn in style.css — single colour, no fill)
+const ic = (p) => `<svg class="icn" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const DEFAULT_TYPE_ICON = ic('<rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="4" width="7" height="5" rx="1"/><rect x="8.5" y="15" width="7" height="5" rx="1"/><path d="M6.5 9v3a2 2 0 0 0 2 2h3.5M17.5 9v3a2 2 0 0 1-2 2H12"/>');
 const typeIcons = {
-  flowchart: '📊', swimlane: '🏊', stateDiagram: '🔄', sequence: '🔀',
-  classDiagram: '🏗', gantt: '📅', erDiagram: '🗄', pie: '🥧', mindmap: '🧠'
+  flowchart:    ic('<rect x="8" y="3" width="8" height="5" rx="1"/><rect x="3" y="16" width="8" height="5" rx="1"/><rect x="13" y="16" width="8" height="5" rx="1"/><path d="M12 8v3M12 11H7v5M12 11h5v5"/>'),
+  swimlane:     ic('<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16"/>'),
+  stateDiagram: ic('<circle cx="7" cy="8" r="3"/><circle cx="17" cy="16" r="3"/><path d="M9.4 9.9l5.2 4.2"/>'),
+  sequence:     ic('<path d="M7 3v18M17 3v18"/><path d="M7 9h10l-2-2M17 9l-2 2"/><path d="M17 15H7l2-2M7 15l2 2"/>'),
+  classDiagram: ic('<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M5 9h14M5 15h14"/>'),
+  gantt:        ic('<rect x="3" y="5" width="9" height="3" rx="1"/><rect x="8" y="10.5" width="11" height="3" rx="1"/><rect x="5" y="16" width="7" height="3" rx="1"/>'),
+  erDiagram:    ic('<rect x="3" y="4" width="8" height="6" rx="1"/><rect x="13" y="14" width="8" height="6" rx="1"/><path d="M11 7h1.5a2 2 0 0 1 2 2V14"/>'),
+  pie:          ic('<circle cx="12" cy="12" r="9"/><path d="M12 12V3"/><path d="M12 12l7.8 4.5"/>'),
+  mindmap:      ic('<circle cx="5" cy="12" r="2.5"/><circle cx="18" cy="6" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="18" cy="18" r="2"/><path d="M7.5 11l8.5-4M7.5 12h8.5M7.5 13l8.5 4"/>')
 };
 
 const typeNames = {
@@ -632,8 +651,7 @@ let darkMode = localStorage.getItem('ms_dark_mode') === 'true' ||
 
 function applyTheme() {
   document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
-  const btn = document.getElementById('theme-btn');
-  if (btn) btn.textContent = darkMode ? '☀️' : '🌙';
+  // theme-btn icon (sun/moon) is swapped purely via CSS on [data-theme]
 
   // Update mermaid theme
   mermaid.initialize({
@@ -644,48 +662,48 @@ function applyTheme() {
     sequence: { useMaxWidth: true },
     themeVariables: darkMode ? {
       darkMode: true,
-      background: '#1a1d23',
-      fontFamily: 'Inter, -apple-system, sans-serif',
+      background: '#07080b',
+      fontFamily: 'Inter, "Space Grotesk", -apple-system, sans-serif',
       fontSize: '14px',
-      primaryColor: '#2a3a5c',
-      primaryTextColor: '#e2e8f0',
-      primaryBorderColor: '#4f6ef7',
-      lineColor: '#64748b',
-      secondaryColor: '#1a2e1a',
-      secondaryTextColor: '#e2e8f0',
-      secondaryBorderColor: '#34a853',
-      tertiaryColor: '#2e2a1a',
-      tertiaryTextColor: '#e2e8f0',
-      tertiaryBorderColor: '#fbbc04',
-      noteBkgColor: '#2a2d35',
-      noteTextColor: '#94a3b8',
-      noteBorderColor: '#374151',
-      edgeLabelBackground: '#1a1d23',
-      clusterBkg: '#2a2d35',
-      clusterBorder: '#374151',
-      titleColor: '#e2e8f0',
+      primaryColor: '#161b24',
+      primaryTextColor: '#e8ecf3',
+      primaryBorderColor: '#c7f23f',
+      lineColor: '#5b6573',
+      secondaryColor: '#13202a',
+      secondaryTextColor: '#e8ecf3',
+      secondaryBorderColor: '#49cfe6',
+      tertiaryColor: '#241f12',
+      tertiaryTextColor: '#e8ecf3',
+      tertiaryBorderColor: '#ffbb3d',
+      noteBkgColor: '#141922',
+      noteTextColor: '#9aa4b4',
+      noteBorderColor: '#343d4c',
+      edgeLabelBackground: '#07080b',
+      clusterBkg: '#0f1217',
+      clusterBorder: '#343d4c',
+      titleColor: '#e8ecf3',
     } : {
       darkMode: false,
-      background: '#ffffff',
-      fontFamily: 'Inter, -apple-system, sans-serif',
+      background: '#f6f8fa',
+      fontFamily: 'Inter, "Space Grotesk", -apple-system, sans-serif',
       fontSize: '14px',
-      primaryColor: '#e8edff',
-      primaryTextColor: '#1a1d21',
-      primaryBorderColor: '#4f6ef7',
-      lineColor: '#9aa0a6',
-      secondaryColor: '#f0fdf4',
-      secondaryTextColor: '#1a1d21',
-      secondaryBorderColor: '#34a853',
-      tertiaryColor: '#fef3e2',
-      tertiaryTextColor: '#1a1d21',
-      tertiaryBorderColor: '#fbbc04',
-      noteBkgColor: '#f8f9fb',
-      noteTextColor: '#5f6368',
-      noteBorderColor: '#e2e5e9',
-      edgeLabelBackground: '#ffffff',
-      clusterBkg: '#f8f9fb',
-      clusterBorder: '#e2e5e9',
-      titleColor: '#1a1d21',
+      primaryColor: '#eef2f6',
+      primaryTextColor: '#0d0f14',
+      primaryBorderColor: '#7ba30f',
+      lineColor: '#8b93a1',
+      secondaryColor: '#e7f6fb',
+      secondaryTextColor: '#0d0f14',
+      secondaryBorderColor: '#0f8aa8',
+      tertiaryColor: '#fdf3e0',
+      tertiaryTextColor: '#0d0f14',
+      tertiaryBorderColor: '#c97f00',
+      noteBkgColor: '#f3f5f8',
+      noteTextColor: '#474e59',
+      noteBorderColor: '#d6dbe2',
+      edgeLabelBackground: '#f6f8fa',
+      clusterBkg: '#ffffff',
+      clusterBorder: '#d6dbe2',
+      titleColor: '#0d0f14',
     }
   });
 }
@@ -855,7 +873,7 @@ socket.on('connect_error', (error) => {
 });
 
 socket.on('diagram:created', (data) => {
-  showNotification(`📊 New diagram: ${data.name}`);
+  showNotification(`New diagram · ${data.name}`);
   loadDiagrams();
   if (liveMode) {
     loadDiagramWithAnimation(data.id);
@@ -863,7 +881,7 @@ socket.on('diagram:created', (data) => {
 });
 
 socket.on('diagram:updated', (data) => {
-  showNotification(`✏️ Diagram updated: ${data.name}`);
+  showNotification(`Updated · ${data.name}`);
   loadDiagrams();
   if (currentDiagramId === data.id) {
     if (cmEditor) cmEditor.setValue(data.code);
@@ -876,7 +894,7 @@ socket.on('diagram:updated', (data) => {
 });
 
 socket.on('diagram:deleted', (data) => {
-  showNotification(`🗑 Diagram deleted`);
+  showNotification(`Diagram deleted`);
   loadDiagrams();
   if (currentDiagramId === data.id) {
     currentDiagramId = null;
@@ -885,7 +903,7 @@ socket.on('diagram:deleted', (data) => {
     else document.getElementById('code-editor').value = '';
     document.getElementById('preview').innerHTML = `
       <div class="empty-state">
-        <div class="empty-state-icon">📊</div>
+        <div class="empty-state-icon"><svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="4" width="7" height="5" rx="1"/><rect x="8.5" y="15" width="7" height="5" rx="1"/><path d="M6.5 9v3a2 2 0 0 0 2 2h3.5M17.5 9v3a2 2 0 0 1-2 2H12"/></svg></div>
         <h3>Start creating</h3>
         <p>Write Mermaid code on the left or pick a template to begin</p>
       </div>`;
@@ -1150,7 +1168,7 @@ async function deleteDiagramById(id) {
     else document.getElementById('code-editor').value = '';
     document.getElementById('preview').innerHTML = `
       <div class="empty-state">
-        <div class="empty-state-icon">📊</div>
+        <div class="empty-state-icon"><svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="4" width="7" height="5" rx="1"/><rect x="8.5" y="15" width="7" height="5" rx="1"/><path d="M6.5 9v3a2 2 0 0 0 2 2h3.5M17.5 9v3a2 2 0 0 1-2 2H12"/></svg></div>
         <h3>Start creating</h3>
         <p>Write Mermaid code on the left or pick a template to begin</p>
       </div>`;
@@ -1170,7 +1188,7 @@ async function renderPreview() {
   if (!code) {
     preview.innerHTML = `
       <div class="empty-state">
-        <div class="empty-state-icon">📊</div>
+        <div class="empty-state-icon"><svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="4" width="7" height="5" rx="1"/><rect x="8.5" y="15" width="7" height="5" rx="1"/><path d="M6.5 9v3a2 2 0 0 0 2 2h3.5M17.5 9v3a2 2 0 0 1-2 2H12"/></svg></div>
         <h3>Start creating</h3>
         <p>Write Mermaid code in the editor or pick a template to begin</p>
       </div>`;
@@ -1222,8 +1240,10 @@ function renderDiagramList() {
   if (!filtered.length) {
     list.innerHTML = `
       <div class="empty-state" style="padding:32px 16px">
-        <div class="empty-state-icon">${query ? '🔍' : '📂'}</div>
-        <p style="font-size:13px">${query ? 'No matching diagrams found' : 'No diagrams yet. Create one to get started!'}</p>
+        <div class="empty-state-icon">${query
+          ? '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>'
+          : '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'}</div>
+        <p style="font-size:13px">${query ? 'No matching diagrams found' : 'No diagrams yet — create one to get started'}</p>
       </div>`;
     return;
   }
@@ -1234,9 +1254,11 @@ function renderDiagramList() {
         <div class="diagram-item-name">${escHtml(d.name)}</div>
         <div class="diagram-item-meta">${timeAgo(d.updatedAt)}</div>
       </div>
-      <span class="diagram-item-type">${typeIcons[d.type] || '📊'} ${typeNames[d.type] || d.type}</span>
+      <span class="diagram-item-type">${typeIcons[d.type] || DEFAULT_TYPE_ICON} ${typeNames[d.type] || d.type}</span>
       <div class="diagram-item-actions">
-        <button class="btn btn-sm btn-danger btn-icon diagram-delete-btn" title="Delete">🗑</button>
+        <button class="btn btn-sm btn-danger btn-icon diagram-delete-btn" title="Delete" aria-label="Delete">
+          <svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m2 0v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
       </div>
     </div>
   `).join('');
@@ -1263,7 +1285,7 @@ function renderTemplates() {
   const grid = document.getElementById('template-grid');
   grid.innerHTML = Object.entries(templates).map(([key, t]) => `
     <div class="template-card" onclick="useTemplate('${key}')">
-      <div class="template-card-icon">${typeIcons[key] || '📊'}</div>
+      <div class="template-card-icon">${typeIcons[key] || DEFAULT_TYPE_ICON}</div>
       <div class="template-card-name">${t.name}</div>
     </div>
   `).join('');
@@ -1632,3 +1654,42 @@ function timeAgo(date) {
   const days = Math.floor(hrs / 24);
   return `${days}d ago`;
 }
+
+// --- Modal accessibility: focus trap + restore (a11y) ---
+(function () {
+  let lastFocused = null;
+  const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+  function topModal() {
+    const open = [...document.querySelectorAll('.modal-overlay')]
+      .filter(m => m.offsetParent !== null && getComputedStyle(m).display !== 'none');
+    return open[open.length - 1] || null;
+  }
+
+  // Remember the last focus outside any modal so we can restore it on close.
+  document.addEventListener('focusin', (e) => {
+    if (e.target && !e.target.closest('.modal-overlay')) lastFocused = e.target;
+  });
+
+  // Trap Tab within the topmost open modal.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const modal = topModal();
+    if (!modal) return;
+    const items = [...modal.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+
+  // Restore focus to the triggering element after a modal closes.
+  if (typeof window.closeModal === 'function') {
+    const _close = window.closeModal;
+    window.closeModal = function () {
+      const r = _close.apply(this, arguments);
+      try { if (lastFocused && document.body.contains(lastFocused)) lastFocused.focus(); } catch (e) {}
+      return r;
+    };
+  }
+})();
