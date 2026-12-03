@@ -18,8 +18,23 @@ MINIMAX_MODEL = "minimax-m3"                     # AI model for diagram generati
 [[d1_databases]]
 binding = "DB"
 database_name = "mermaid-studio-db"
-database_id = ""  # Run: npx wrangler d1 create mermaid-studio-db, then paste the ID here
+database_id = "6b9c269d-ae2b-43b0-95f5-5cab5965e4d8"
 migrations_dir = "migrations"
+
+[observability]
+enabled = false
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+persist = true
+invocation_logs = true
+
+[observability.traces]
+enabled = false
+persist = true
+head_sampling_rate = 1
 
 [durable_objects]
 bindings = [
